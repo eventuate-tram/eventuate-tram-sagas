@@ -9,13 +9,13 @@ This project is part of http://eventuate.io[Eventuate], which is a microservices
 [cols="5%,20%a"]
 [cols="a,a"]
 |===
-| Spring/Micronaut
+| Spring
 | image::https://img.shields.io/maven-central/v/io.eventuate.tram.sagas/eventuate-tram-sagas-bom[link="https://search.maven.org/search?q=io.eventuate.tram.sagas"]
 | Quarkus
 | image::https://img.shields.io/maven-central/v/io.eventuate.tram.sagas/eventuate-tram-sagas-quarkus-bom[link="https://search.maven.org/search?q=io.eventuate.tram.sagas"]
 |===
 
-The Eventuate Tram Sagas framework is a saga framework for Java microservices that use JDBC/JPA and Spring Boot/Micronaut.
+The Eventuate Tram Sagas framework is a saga framework for Java microservices that use JDBC/JPA and Spring Boot, Micronaut or Quarkus.
 
 
 A major challenge when implementing business applications using the microservice architecture is maintaining data consistency across services.
@@ -29,7 +29,7 @@ Each transaction is the invocation of a saga participant using a command message
 A saga executes the forward transactions sequentially.
 If one of them fails then the saga executes the compensating transactions in reverse order to rollback the saga.
 
-Eventuate Tram Sagas is a saga orchestration framework for Spring Boot, Micronaut and Quarkus (using https://github.com/eventuate-tram/eventuate-tram-sagas-quarkus[Eventuate Tram for Quarkus]) applications.
+Eventuate Tram Sagas is a saga orchestration framework for Spring Boot, Micronaut (using https://github.com/eventuate-tram/eventuate-tram-sagas-micronaut[Eventuate Tram Sagas for Micronaut]) and Quarkus (using https://github.com/eventuate-tram/eventuate-tram-sagas-quarkus[Eventuate Tram Sagas for Quarkus]) applications.
 It is built on the https://github.com/eventuate-tram/eventuate-tram-core[Eventuate Tram framework], which enables an application to atomically update a database and publish a message without using JTA.
 Eventuate Tram Sagas is described in more detail in my book https://www.manning.com/books/microservice-patterns[Microservice Patterns].
 
