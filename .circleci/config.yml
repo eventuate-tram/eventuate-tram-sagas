@@ -12,7 +12,7 @@ orbs:
             description: the resource class, which determines the platform
             type: string
         docker:
-          - image: cimg/base:stable
+          - image: cimg/base:current
         resource_class: <<parameters.resource_class>>
         steps:
           - checkout
@@ -29,7 +29,7 @@ orbs:
             description: the script to execute
             type: string
         docker:
-          - image: cimg/base:stable
+          - image: cimg/base:current
         steps:
           - checkout
           - setup_remote_docker
@@ -43,18 +43,48 @@ workflows:
   version: 2.1
   build-test-and-deploy:
     jobs:
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: build-and-test-mysql
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./build-and-test-all-mysql-kafka.sh
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: build-and-test-mssql
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./build-and-test-all-mssql.sh
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: build-and-test-postgres
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./build-and-test-all-postgres.sh
+      - eventuate-gradle-build-and-test/build-and-test:
+          name: build-and-test-activemq
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: ./build-and-test-all-mysql-activemq.sh
       - native-image/build:
           name: build-native-image-mysql-intel
           script: ./build-docker-image-native.sh $MYSQL_MULTI_ARCH_IMAGE mysql/Dockerfile mysql --build-arg EVENTUATE_COMMON_DATABASE_VERSION=$(sed -n 's/^eventuateCommonDatabaseImageVersion=//p' gradle.properties)
           resource_class: medium
           context:
             - publish
+          requires: &framework-tests
+            - build-and-test-mysql
+            - build-and-test-mssql
+            - build-and-test-postgres
+            - build-and-test-activemq
       - native-image/build:
           name: build-native-image-mysql-arm
           script: ./build-docker-image-native.sh $MYSQL_MULTI_ARCH_IMAGE mysql/Dockerfile mysql --build-arg EVENTUATE_COMMON_DATABASE_VERSION=$(sed -n 's/^eventuateCommonDatabaseImageVersion=//p' gradle.properties)
           resource_class: arm.medium
           context:
             - publish
+          requires: *framework-tests
       - native-image/merge:
           name: build-multi-arch-image-mysql
           script: ./merge-docker-image-multi-arch.sh $MYSQL_MULTI_ARCH_IMAGE
@@ -85,36 +115,15 @@ workflows:
           requires:
             - build-multi-arch-image-mysql
       - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-mssql
-          machine_image: ubuntu-2404:2024.11.1
-          project_name: eventuate-tram-sagas
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: ./build-and-test-all-mssql.sh
-      - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-postgres
-          machine_image: ubuntu-2404:2024.11.1
-          project_name: eventuate-tram-sagas
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: ./build-and-test-all-postgres.sh
-      - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-activemq
-          machine_image: ubuntu-2404:2024.11.1
-          project_name: eventuate-tram-sagas
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: ./build-and-test-all-mysql-activemq.sh
-      - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-artifacts
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           context:
             - publish
-          requires:
+          requires: &multi-arch-tests
             - test-mysql-multi-arch-intel
             - test-mysql-multi-arch-arm
-            - build-and-test-mssql
-            - build-and-test-postgres
-            - build-and-test-activemq
           script: ./deploy-artifacts.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-multi-arch
@@ -126,9 +135,4 @@ workflows:
             ./deploy-multi-arch.sh
           context:
             - publish
-          requires:
-            - test-mysql-multi-arch-intel
-            - test-mysql-multi-arch-arm
-            - build-and-test-mssql
-            - build-and-test-postgres
-            - build-and-test-activemq
+          requires: *multi-arch-tests
