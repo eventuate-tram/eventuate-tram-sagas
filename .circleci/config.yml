@@ -1,78 +1,70 @@
 version: 2.1
 orbs:
   eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.14"
-jobs:
-  build-multi-arch-images:
-    docker:
-      - image: cimg/base:stable
-    working_directory: ~/eventuate-tram-sagas
-    steps:
-      - checkout
-      - setup_remote_docker
-      - run:
-          name: docker buildx build
-          command: |
-            . set-multi-arch-image-env-vars.sh
-            docker context create tls-env
-            docker buildx create tls-env --use
-
-            # failed to solve: process "/dev/.buildkit_qemu_emulator
-            # https://github.com/docker/buildx/issues/493#issuecomment-754834977
-            # https://github.com/tonistiigi/binfmt#installing-emulators
-
-            docker run --privileged --rm tonistiigi/binfmt:qemu-v6.2.0 --install arm64,arm
-
-            ./build-multi-arch-images.sh
-  deploy-multi-arch:
-    docker:
-      - image: cimg/base:stable
-    working_directory: ~/eventuate-tram-sagas
-    steps:
-      - checkout
-      - run:
-          command: |
-            . set-multi-arch-image-env-vars.sh
-            ./deploy-multi-arch.sh
+  native-image:
+    jobs:
+      build:
+        parameters:
+          script:
+            description: the script to execute
+            type: string
+          resource_class:
+            description: the resource class, which determines the platform
+            type: string
+        docker:
+          - image: cimg/base:stable
+        resource_class: <<parameters.resource_class>>
+        steps:
+          - checkout
+          - setup_remote_docker
+          - run:
+              name: docker build
+              command: |
+                . ./set-multi-arch-image-env-vars.sh
+                echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
+                <<parameters.script>>
+      merge:
+        parameters:
+          script:
+            description: the script to execute
+            type: string
+        docker:
+          - image: cimg/base:stable
+        steps:
+          - checkout
+          - setup_remote_docker
+          - run:
+              name: docker buildx imagetools create
+              command: |
+                . ./set-multi-arch-image-env-vars.sh
+                echo ${DOCKER_PASSWORD?} | docker login -u ${DOCKER_USER_ID?} --password-stdin
+                <<parameters.script>>
 workflows:
   version: 2.1
   build-test-and-deploy:
     jobs:
-      - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-intel
-          machine_image: ubuntu-2404:2024.11.1
-          project_name: eventuate-tram-sagas
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            docker context create tls-env
-            docker buildx create tls-env --use
-            docker run --privileged --rm tonistiigi/binfmt:qemu-v6.2.0 --install arm64,arm
-            export DOCKER_HOST_NAME=$(hostname)
-            ./build-and-test-all-multi-arch-locally-mysql-kafka.sh
-      - eventuate-gradle-build-and-test/build-and-test:
-          name: build-and-test-arm
-          machine_image: ubuntu-2404:2024.11.1
-          project_name: eventuate-tram-sagas
-          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+      - native-image/build:
+          name: build-native-image-mysql-intel
+          script: ./build-docker-image-native.sh $MYSQL_MULTI_ARCH_IMAGE mysql/Dockerfile mysql --build-arg EVENTUATE_COMMON_DATABASE_VERSION=$(sed -n 's/^eventuateCommonDatabaseImageVersion=//p' gradle.properties)
+          resource_class: medium
+          context:
+            - publish
+      - native-image/build:
+          name: build-native-image-mysql-arm
+          script: ./build-docker-image-native.sh $MYSQL_MULTI_ARCH_IMAGE mysql/Dockerfile mysql --build-arg EVENTUATE_COMMON_DATABASE_VERSION=$(sed -n 's/^eventuateCommonDatabaseImageVersion=//p' gradle.properties)
           resource_class: arm.medium
-          script: |
-            docker context create tls-env
-            docker buildx create tls-env --use
-            docker run --privileged --rm tonistiigi/binfmt:qemu-v6.2.0 --install amd64
-            hostname -I
-            export DOCKER_HOST_NAME=$(hostname -I | sed -e 's/ .*//g')
-            echo $DOCKER_HOST_NAME
-            ./build-and-test-all-multi-arch-locally-mysql-kafka.sh
-      - build-multi-arch-images:
+          context:
+            - publish
+      - native-image/merge:
+          name: build-multi-arch-image-mysql
+          script: ./merge-docker-image-multi-arch.sh $MYSQL_MULTI_ARCH_IMAGE
           context:
             - publish
           requires:
-            - build-and-test-intel
-            - build-and-test-arm
-            - build-and-test-mssql
-            - build-and-test-postgres
-            - build-and-test-activemq
+            - build-native-image-mysql-intel
+            - build-native-image-mysql-arm
       - eventuate-gradle-build-and-test/build-and-test:
-          name: test-multi-arch-intel
+          name: test-mysql-multi-arch-intel
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
@@ -80,9 +72,9 @@ workflows:
             . ./set-multi-arch-image-env-vars.sh
             ./build-and-test-all-mysql-kafka.sh
           requires:
-            - build-multi-arch-images
+            - build-multi-arch-image-mysql
       - eventuate-gradle-build-and-test/build-and-test:
-          name: test-multi-arch-arm
+          name: test-mysql-multi-arch-arm
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
@@ -91,31 +83,25 @@ workflows:
             ./build-and-test-all-mysql-kafka.sh
           resource_class: arm.medium
           requires:
-            - build-multi-arch-images
+            - build-multi-arch-image-mysql
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mssql
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./build-and-test-all-mssql.sh
+          script: ./build-and-test-all-mssql.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-postgres
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./build-and-test-all-postgres.sh
+          script: ./build-and-test-all-postgres.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-activemq
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./build-and-test-all-mysql-activemq.sh
+          script: ./build-and-test-all-mysql-activemq.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-artifacts
           machine_image: ubuntu-2404:2024.11.1
@@ -124,11 +110,12 @@ workflows:
           context:
             - publish
           requires:
-            - test-multi-arch-intel
-            - test-multi-arch-arm
-          script: |
-            . ./set-multi-arch-image-env-vars.sh
-            ./deploy-artifacts.sh
+            - test-mysql-multi-arch-intel
+            - test-mysql-multi-arch-arm
+            - build-and-test-mssql
+            - build-and-test-postgres
+            - build-and-test-activemq
+          script: ./deploy-artifacts.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-multi-arch
           machine_image: ubuntu-2404:2024.11.1
@@ -140,5 +127,8 @@ workflows:
           context:
             - publish
           requires:
-            - test-multi-arch-intel
-            - test-multi-arch-arm
+            - test-mysql-multi-arch-intel
+            - test-mysql-multi-arch-arm
+            - build-and-test-mssql
+            - build-and-test-postgres
+            - build-and-test-activemq

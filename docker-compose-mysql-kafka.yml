@@ -21,7 +21,7 @@ services:
       KAFKA_ZOOKEEPER_CONNECTION_TIMEOUT_MS: 60000
 
   mysql:
-    image: ${MYSQL_MULTI_ARCH_IMAGE:-localhost:5002/eventuate-tram-sagas-mysql:multi-arch-local-build}
+    image: ${MYSQL_MULTI_ARCH_IMAGE:-eventuateio/eventuate-tram-sagas-mysql:local-build}
     ports:
       - 3306:3306
     environment:
