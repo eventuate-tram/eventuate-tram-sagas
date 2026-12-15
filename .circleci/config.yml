@@ -1,54 +1,6 @@
 version: 2.1
 orbs:
-  build-and-test:
-    jobs:
-      build-and-test:
-        parameters:
-          script:
-            description: the script to execute
-            type: string
-          resource_class:
-            description: the resource class
-            type: string
-            default: 'medium'
-          skip_multi_arch_env_vars:
-            description: if set don't set multi-arch env vars
-            type: string
-            default: ''
-        machine:
-          image: ubuntu-2404:2024.11.1
-        resource_class: <<parameters.resource_class>>
-        working_directory: ~/eventuate-tram-sagas
-        steps:
-          - checkout
-          - restore_cache:
-              keys:
-                - eventuate-tram-sagas-{{ checksum "gradle.properties" }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
-                - eventuate-tram-sagas-
-          - run:
-              command: |
-                . ./.circleci/setenv-circle-ci.sh
-                ./gradlew testClasses aggregateJavaDocs
-          - save_cache:
-              paths:
-                - ~/.gradle
-              key: eventuate-tram-sagas-{{ checksum "gradle.properties" }}-{{ checksum "gradle/wrapper/gradle-wrapper.properties" }}
-          - run:
-              command: |
-                if [ -z "<<parameters.skip_multi_arch_env_vars>>" ] ; then
-                  . set-multi-arch-image-env-vars.sh
-                fi
-                <<parameters.script>>
-          - run:
-              name: Save test results
-              command: ./.circleci/save-containers-and-tests.sh
-              when: always
-          - store_test_results:
-              path: ~/junit
-          - store_artifacts:
-              path: ~/junit
-          - store_artifacts:
-              path: ~/container-logs
+  eventuate-gradle-build-and-test: "eventuate_io/eventuate-gradle-build-and-test@0.2.14"
 jobs:
   build-multi-arch-images:
     docker:
@@ -85,19 +37,23 @@ workflows:
   version: 2.1
   build-test-and-deploy:
     jobs:
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-intel
-          skip_multi_arch_env_vars: "true"
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: |
             docker context create tls-env
             docker buildx create tls-env --use
             docker run --privileged --rm tonistiigi/binfmt:qemu-v6.2.0 --install arm64,arm
             export DOCKER_HOST_NAME=$(hostname)
             ./build-and-test-all-multi-arch-locally-mysql-kafka.sh
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-arm
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           resource_class: arm.medium
-          skip_multi_arch_env_vars: "true"
           script: |
             docker context create tls-env
             docker buildx create tls-env --use
@@ -115,37 +71,72 @@ workflows:
             - build-and-test-mssql
             - build-and-test-postgres
             - build-and-test-activemq
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: test-multi-arch-intel
-          script: ./build-and-test-all-mysql-kafka.sh
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./build-and-test-all-mysql-kafka.sh
           requires:
             - build-multi-arch-images
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: test-multi-arch-arm
-          script: ./build-and-test-all-mysql-kafka.sh
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./build-and-test-all-mysql-kafka.sh
           resource_class: arm.medium
           requires:
             - build-multi-arch-images
-      - build-and-test/build-and-test:
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mssql
-          script: ./build-and-test-all-mssql.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./build-and-test-all-mssql.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-postgres
-          script: ./build-and-test-all-postgres.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./build-and-test-all-postgres.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-activemq
-          script: ./build-and-test-all-mysql-activemq.sh
-      - build-and-test/build-and-test:
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./build-and-test-all-mysql-activemq.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-artifacts
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           context:
             - publish
           requires:
             - test-multi-arch-intel
             - test-multi-arch-arm
-          script: ./deploy-artifacts.sh
-      - build-and-test/build-and-test:
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./deploy-artifacts.sh
+      - eventuate-gradle-build-and-test/build-and-test:
           name: deploy-multi-arch
-          script: ./deploy-multi-arch.sh
+          machine_image: ubuntu-2404:2024.11.1
+          project_name: eventuate-tram-sagas
+          gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
+          script: |
+            . ./set-multi-arch-image-env-vars.sh
+            ./deploy-multi-arch.sh
           context:
             - publish
           requires:
