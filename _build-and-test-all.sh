@@ -2,32 +2,41 @@
 
 set -e
 
-./gradlew testClasses
+VARIANT=${1?"usage: $0 <variant> [gradle arguments...]"}
+shift
+# Capitalised without Bash 4's ${VARIANT^}, so that it works with macOS's Bash 3.2
+VARIANT_TASK=test$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}
 
-export broker="${broker:-kafka}"
-./gradlew "${database?}${broker}AllComposeDown"
-./gradlew "${database?}${broker}AllComposeUp"
+GRADLE_ARGS=("$@")
 
+function compose() {
+  ./gradlew "${VARIANT}Compose$1"
+}
 
-if [[ "${SPRING_PROFILES_ACTIVE}" != "ActiveMQ" ]]; then
-    ./gradlew -x :orders-and-customers-spring-reactive:test build
+./gradlew ${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"} testClasses
 
-    if [ "${database?}" == "mysql" ]; then
-      ./gradlew "${database?}${broker}AllComposeDown"
-      ./gradlew "${database?}${broker}AllComposeUp"
-      cat schema-for-testing-reactive-framework.sql | ./mysql-cli.sh -i
-      ./gradlew :orders-and-customers-spring-reactive:test
-    fi
+compose Down
+compose Up
 
-    export EVENTUATE_OUTBOX_ID=1
-    export USE_DB_ID=true
+./gradlew ${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"} build -x test "$VARIANT_TASK"
 
-    ./gradlew "${database?}${broker}AllComposeDown"
-    ./gradlew "${database?}${broker}AllComposeUp"
-
-    ./gradlew :orders-and-customers-spring:cleanTest -x :orders-and-customers-spring-reactive:test build
- else
-  ./gradlew :orders-and-customers-spring:cleanTest -x :orders-and-customers-spring-reactive:test build
+if [ "$VARIANT" = mysqlKafka ] ; then
+  # Only orders-and-customers-spring-reactive opts into this variant, and its tests need this schema
+  compose Down
+  compose Up
+  ./mysql-cli.sh -i < schema-for-testing-reactive-framework.sql
+  ./gradlew ${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"} "${VARIANT_TASK}Reactive"
 fi
 
-./gradlew "${database?}${broker}AllComposeDown"
+if [ "$VARIANT" != mysqlActivemq ] ; then
+  # Read by the compose files
+  export USE_DB_ID=true
+  export EVENTUATE_OUTBOX_ID=1
+
+  compose Down
+  compose Up
+
+  ./gradlew ${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"} "${VARIANT_TASK}DbId"
+fi
+
+compose Down

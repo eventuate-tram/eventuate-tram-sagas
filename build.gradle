@@ -11,6 +11,7 @@ buildscript {
     dependencies {
         classpath "com.avast.gradle:gradle-docker-compose-plugin:$dockerComposePluginVersion"
         classpath "io.eventuate.plugins.gradle:eventuate-plugins-gradle-publish:$eventuatePluginsGradleVersion"
+        classpath "io.eventuate.plugins.gradle:eventuate-plugins-gradle-test-variants:$eventuatePluginsGradleVersion"
     }
 }
 
@@ -85,6 +86,28 @@ gradle.projectsEvaluated {
 }
 
 
+apply plugin: "io.eventuate.plugins.gradle.testvariants.TestVariants"
+
+testVariants {
+    variant('mysqlKafka') {
+        database 'mysql'; broker 'kafka'
+        // Runs only orders-and-customers-spring-reactive's tests, against a stack with schema-for-testing-reactive-framework.sql loaded
+        variant('Reactive') { optIn true }
+        variant('DbId')     { dbId true; environment USE_DB_ID: 'true', EVENTUATE_OUTBOX_ID: '1' }
+    }
+    variant('mssqlKafka') {
+        database 'mssql'; broker 'kafka'; environment SPRING_PROFILES_ACTIVE: 'mssql'
+        variant('DbId') { dbId true; environment USE_DB_ID: 'true', EVENTUATE_OUTBOX_ID: '1' }
+    }
+    variant('postgresKafka') {
+        database 'postgres'; broker 'kafka'; environment SPRING_PROFILES_ACTIVE: 'postgres'
+        variant('DbId') { dbId true; environment USE_DB_ID: 'true', EVENTUATE_OUTBOX_ID: '1' }
+    }
+    variant('mysqlActivemq') {
+        database 'mysql'; broker 'activemq'; environment SPRING_PROFILES_ACTIVE: 'ActiveMQ'
+    }
+}
+
 dockerCompose {
     environment.put "EVENTUATE_COMMON_DATABASE_VERSION", eventuateCommonDatabaseImageVersion
     environment.put "EVENTUATE_COMMON_ZOOKEEPER_VERSION", eventuateCommonZookeeperImageVersion
@@ -103,23 +126,24 @@ dockerCompose {
         startedServices = ["mysql", "activemq"]
     }
 
-    mysqlKafkaAll {
+    mysqlKafka {
         projectName = null
         useComposeFiles = ["docker-compose-mysql-kafka.yml"]
     }
 
-    mysqlactivemqAll {
+    mysqlActivemq {
         projectName = null
         useComposeFiles = ["docker-compose-mysql-activemq.yml"]
+        environment.put "SPRING_PROFILES_ACTIVE", "ActiveMQ"
     }
 
 
-    postgresKafkaAll {
+    postgresKafka {
         projectName = null
         useComposeFiles = ["docker-compose-postgres.yml"]
     }
 
-    mssqlKafkaAll {
+    mssqlKafka {
         projectName = null
         useComposeFiles = ["docker-compose-mssql.yml"]
     }

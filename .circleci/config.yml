@@ -45,24 +45,28 @@ workflows:
     jobs:
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mysql
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: ./build-and-test-all-mysql-kafka.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-mssql
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: ./build-and-test-all-mssql.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-postgres
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
           script: ./build-and-test-all-postgres.sh
       - eventuate-gradle-build-and-test/build-and-test:
           name: build-and-test-activemq
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
@@ -95,6 +99,7 @@ workflows:
             - build-native-image-mysql-arm
       - eventuate-gradle-build-and-test/build-and-test:
           name: test-mysql-multi-arch-intel
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs
@@ -105,6 +110,7 @@ workflows:
             - build-multi-arch-image-mysql
       - eventuate-gradle-build-and-test/build-and-test:
           name: test-mysql-multi-arch-arm
+          gradle_build_cache: true
           machine_image: ubuntu-2404:2024.11.1
           project_name: eventuate-tram-sagas
           gradle_cache_command: ./gradlew testClasses aggregateJavaDocs

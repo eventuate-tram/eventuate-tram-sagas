@@ -11,9 +11,14 @@ dependencies {
 }
 
 test {
-    def  profile = System.env['SPRING_PROFILES_ACTIVE']
-    if (profile != null && profile != "" && (!profile.toLowerCase().contains("mysql") || profile.toLowerCase().contains("activemq"))) {
-        exclude '**/**'
-    }
     useJUnitPlatform()
+}
+
+testVariants {
+    // Its tests need schema-for-testing-reactive-framework.sql, which _build-and-test-all.sh loads for this variant only
+    optIn 'mysqlKafkaReactive'
+    configureEach { variant, task ->
+        if (variant.name != 'mysqlKafkaReactive')
+            task.enabled = false
+    }
 }

@@ -9,7 +9,5 @@ if [ -z "$MYSQL_MULTI_ARCH_IMAGE" ] ; then
     mysql
 fi
 
-export database=mysql
-export target=mysql
 
-./_build-and-test-all.sh
+./_build-and-test-all.sh mysqlKafka "$@"

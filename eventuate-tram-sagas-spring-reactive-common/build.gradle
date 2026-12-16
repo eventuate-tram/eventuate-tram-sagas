@@ -9,9 +9,13 @@ dependencies {
 }
 
 test {
-    def  profile = System.env['SPRING_PROFILES_ACTIVE']
-    if (profile != null && profile != "" && !profile.toLowerCase().contains("mysql")) {
-        exclude '**/**'
-    }
     useJUnitPlatform()
+}
+
+testVariants {
+    // Its tests need MySQL and Kafka
+    configureEach { variant, task ->
+        if (variant.database != 'mysql' || variant.broker != 'kafka')
+            task.enabled = false
+    }
 }
